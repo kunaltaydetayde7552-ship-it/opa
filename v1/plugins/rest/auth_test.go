@@ -38,6 +38,39 @@ func TestOCIWithAWSAuthSetsUpECRAuthPlugin(t *testing.T) {
 	}
 }
 
+func TestOauth2JwtBearerRejectsMLDSASigningKeysAtConfigTime(t *testing.T) {
+	for _, alg := range []string{mlDSA44, mlDSA65, mlDSA87} {
+		t.Run(alg, func(t *testing.T) {
+			conf := `{
+				"name": "foo",
+				"url": "http://localhost",
+				"credentials": {
+					"oauth2": {
+						"grant_type": "jwt_bearer",
+						"signing_key": "pq",
+						"token_url": "https://localhost"
+					}
+				}
+			}`
+
+			client, err := New([]byte(conf), map[string]*keys.Config{
+				"pq": {PrivateKey: "not parsed", Algorithm: alg},
+			})
+			if err != nil {
+				t.Fatalf("New() = %v", err)
+			}
+
+			_, err = client.config.Credentials.OAuth2.NewClient(client.config)
+			if err == nil {
+				t.Fatal("OAuth2.NewClient() expected ML-DSA configuration error")
+			}
+			if got, want := err.Error(), "ML-DSA keys are only supported for bundle signing"; got != want {
+				t.Fatalf("OAuth2.NewClient() error = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func TestOCIWithAWSWrongService(t *testing.T) {
 	conf := `{
 		"type": "oci",

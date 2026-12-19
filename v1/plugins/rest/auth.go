@@ -41,7 +41,21 @@ const (
 	awsSigv4SigningDefaultService = "s3"
 	// Default to urn:ietf:params:oauth:client-assertion-type:jwt-bearer for ClientAssertionType when not specified
 	defaultClientAssertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+	// ML-DSA signing is supported for bundle signatures, but not by the
+	// JOSE implementation used for REST OAuth2 client assertions.
+	mlDSA44 = "ML-DSA-44"
+	mlDSA65 = "ML-DSA-65"
+	mlDSA87 = "ML-DSA-87"
 )
+
+func isMLDSAAlgorithm(alg string) bool {
+	switch alg {
+	case mlDSA44, mlDSA65, mlDSA87:
+		return true
+	default:
+		return false
+	}
+}
 
 // defaultAuthPlugin represents baseline 'no auth' behavior if no alternative plugin is specified for a service
 type defaultAuthPlugin struct{}
@@ -438,6 +452,10 @@ func (ap *oauth2ClientCredentialsAuthPlugin) parseSigningKey(c Config) (err erro
 		ap.signingKey = val
 	} else {
 		return errors.New("signing_key refers to non-existent key")
+	}
+
+	if isMLDSAAlgorithm(ap.signingKey.Algorithm) {
+		return errors.New("ML-DSA keys are only supported for bundle signing")
 	}
 
 	alg, ok := jwa.LookupSignatureAlgorithm(ap.signingKey.Algorithm)
